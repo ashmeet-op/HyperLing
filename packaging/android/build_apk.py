@@ -109,6 +109,28 @@ def tool(directory, name):
     sys.exit(f"build_apk: {name} not found in {directory}")
 
 
+def java_tool(name):
+    """Find keytool/javac in PATH or JAVA_HOME or standard JDK folders."""
+    if shutil.which(name):
+        return name
+    if os.environ.get("JAVA_HOME"):
+        path = Path(os.environ["JAVA_HOME"]) / "bin" / (name + ".exe" if os.name == "nt" else name)
+        if path.is_file():
+            return str(path)
+    if os.name == "nt":
+        for base in [Path(r"C:\Program Files\Java"), Path(r"C:\Program Files\JetBrains")]:
+            if base.exists():
+                matches = list(base.glob(f"*/bin/{name}.exe")) + list(base.glob(f"*/jbr/bin/{name}.exe"))
+                if matches:
+                    return str(matches[0])
+        local_app_data = os.environ.get("LOCALAPPDATA", "")
+        if local_app_data:
+            jbr_glob = list(Path(local_app_data).glob("Google/AndroidStudio*/jbr/bin/" + name + ".exe"))
+            if jbr_glob:
+                return str(jbr_glob[0])
+    return name
+
+
 def run(*args, **kwargs):
     print("+", " ".join(str(a) for a in args), flush=True)
     subprocess.run([str(a) for a in args], check=True, **kwargs)
@@ -333,7 +355,7 @@ def compile_java(build_tools, android_jar, out):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
     sources = sorted((HERE / "java").rglob("*.java")) + [out / "generated" / "io/github/juanluci/starling/R.java"]
-    run("javac", "--release", "8", "-nowarn", "-classpath", android_jar, "-d", classes, *sources)
+    run(java_tool("javac"), "--release", "8", "-nowarn", "-classpath", android_jar, "-d", classes, *sources)
     # A single archive also avoids cmd.exe's command-line limit on Windows.
     archive = out / "classes.jar"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as jar:
@@ -436,7 +458,7 @@ def sign(build_tools, aligned, apk, out):
         env["HORIZON_ANDROID_STORE_PASSWORD"] = env["HORIZON_ANDROID_KEY_PASSWORD"] = "android"
         if not keystore.exists():
             run(
-                "keytool", "-genkeypair", "-keystore", keystore, "-storepass", "android",
+                java_tool("keytool"), "-genkeypair", "-keystore", keystore, "-storepass", "android",
                 "-keypass", "android", "-alias", alias, "-keyalg", "RSA", "-keysize", "2048",
                 "-validity", "10000", "-dname", "CN=Horizon Android debug",
             )
@@ -495,6 +517,34 @@ def compiler_runtime_resolves(ndk, libraries):
                  + "; ".join(f"{name} ({', '.join(users)})" for name, users in sorted(missing.items())))
 
 
+def build_aar(build_tools, android_jar, out, assets_dir, libraries, classes_jar, abi=ABI):
+    aar_dir = out / "aar_temp"
+    shutil.rmtree(aar_dir, ignore_errors=True)
+    aar_dir.mkdir(parents=True)
+    manifest_src = HERE / "AndroidManifest.xml"
+    manifest_content = manifest_src.read_text(encoding="utf-8")
+    manifest_content = manifest_content.replace("@APPLICATION_ID@", APPLICATION_ID).replace("@LABEL@", LABEL)
+    (aar_dir / "AndroidManifest.xml").write_text(manifest_content, encoding="utf-8")
+    shutil.copyfile(classes_jar, aar_dir / "classes.jar")
+    if (out / "res").exists():
+        shutil.copytree(out / "res", aar_dir / "res")
+    if assets_dir.exists():
+        shutil.copytree(assets_dir, aar_dir / "assets")
+    jni_dir = aar_dir / "jni" / abi
+    jni_dir.mkdir(parents=True, exist_ok=True)
+    for name, path in libraries.items():
+        if Path(path).is_file():
+            shutil.copyfile(path, jni_dir / name)
+    (aar_dir / "R.txt").write_text("", encoding="utf-8")
+    aar_path = out / f"starling-{VERSION_NAME}-{abi}.aar"
+    with zipfile.ZipFile(aar_path, "w", zipfile.ZIP_DEFLATED) as z:
+        for file in sorted(aar_dir.rglob("*")):
+            if file.is_file():
+                z.write(file, file.relative_to(aar_dir).as_posix())
+    print(aar_path)
+    return aar_path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -506,6 +556,10 @@ def main():
     parser.add_argument(
         "--zip", action="store_true",
         help="also zip the APK, for chats that take no .apk",
+    )
+    parser.add_argument(
+        "--aar", action="store_true",
+        help="build an Android Archive (.aar) containing classes, native libraries, and assets",
     )
     parser.add_argument(
         "--keep-symbols", action="store_true", help="ship the library unstripped (backtraces)"
@@ -558,6 +612,16 @@ def main():
         # The same library with its symbols, never shipped: CI keeps it to read crash frames. Native-mod
         # builds (--library-only) don't need one.
         shutil.copyfile(built, out / f"lib{LIBRARY}-symbols.so")
+
+    if args.aar:
+        dex = compile_java(build_tools, android_jar, out)
+        libraries = build_launchers(ndk, out, args.abi)
+        libraries.update(build_adrenotools(ndk, out, args.abi))
+        libraries[library.name] = library
+        libraries.update(rust_dylibs(ndk, built, out))
+        assets_dir = assets(out, args.abi)
+        build_aar(build_tools, android_jar, out, assets_dir, libraries, out / "classes.jar", args.abi)
+        return
 
     variant = "dev" if args.dev else "preview" if args.preview else None
     link_resources(

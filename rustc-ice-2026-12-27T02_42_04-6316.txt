@@ -1,0 +1,67 @@
+thread 'rustc' panicked at /rustc-dev/58cf8f9c35b355199727627d07ae34a4e2846d67/compiler\rustc_ast\src\token.rs:17:49:
+invalid enum variant tag while decoding `DocFragmentKind`, expected 0..2, actual 2
+stack backtrace:
+   0:     0x7ffa0f8ec42f - std::backtrace_rs::backtrace::win64::trace
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\..\..\backtrace\src\backtrace\win64.rs:85
+   1:     0x7ffa0f8ec42f - std::backtrace_rs::backtrace::trace_unsynchronized
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\..\..\backtrace\src\backtrace\mod.rs:66
+   2:     0x7ffa0f8ec42f - std::backtrace::Backtrace::create
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\backtrace.rs:331
+   3:     0x7ffa0f8ec37a - std::backtrace::Backtrace::force_capture
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\backtrace.rs:312
+   4:     0x7ffa1147cb85 - core[57570d04ba8eb63f]::slice::sort::unstable::heapsort::heapsort::<((rustc_lint_defs[a96139fa6a340c45]::Level, &str), usize), <((rustc_lint_defs[a96139fa6a340c45]::Level, &str), usize) as core[57570d04ba8eb63f]::cmp::PartialOrd>::lt>
+   5:     0x7ffa0f901124 - std::panicking::panic_with_hook
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\panicking.rs:823
+   6:     0x7ffa0f8e48ce - std::panicking::panic_handler::closure$0
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\panicking.rs:688
+   7:     0x7ffa0f8e0c2f - std::sys::backtrace::__rust_end_short_backtrace<std::panicking::panic_handler::closure_env$0,never$>
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\sys\backtrace.rs:182
+   8:     0x7ffa0f8e541e - std::panicking::panic_handler
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\panicking.rs:679
+   9:     0x7ffa138d539d - core::panicking::panic_fmt
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\core\src\panicking.rs:80
+  10:     0x7ffa10ea4162 - <rustc_metadata[1376de8c7d86ffb5]::creader::CStore>::expn_that_defined_untracked
+  11:     0x7ffa10e854f2 - <rustc_metadata[1376de8c7d86ffb5]::creader::CStore>::expn_that_defined_untracked
+  12:     0x7ffa1052de31 - rustc_query_impl[e9507846abed3558]::dep_kind_vtables::make_dep_kind_vtables
+  13:     0x7ffa1042863a - RINvMs6_NtCshgN1VCuxY86_9hashbrown3rawINtB6_8RawTableTTNtNtNtCsb7tyIB4Yro4_12rustc_middle2ty8instance8InstanceNtNtBX_4mono14CollectionModeETINtNtNtBX_5query5erase10ErasedDataAhj20_ENtNtNtBX_9dep_graph5graph12DepNodeIndexEEE14reserve_rehashNCNvMs1_NtCsb4uNT
+  14:     0x7ffa1052dea6 - rustc_query_impl[e9507846abed3558]::dep_kind_vtables::make_dep_kind_vtables
+  15:     0x7ffa1136867c - <rustc_span[25c551d9978e7411]::def_id::DefId as rustc_attr_ir[60562b0ec1310fb1]::HasAttrs<rustc_middle[818746f2d4ce2202]::ty::context::TyCtxt>>::get_attrs
+  16:     0x7ffa12ac75b9 - <rustc_lint[ff356eb9a90f9e38]::internal::QueryStability as rustc_lint[ff356eb9a90f9e38]::passes::LateLintPass>::check_expr
+  17:     0x7ffa12aca97c - <rustc_lint[ff356eb9a90f9e38]::InternalCombinedLateLintModPass as rustc_lint[ff356eb9a90f9e38]::passes::LateLintPass>::check_expr
+  18:     0x7ffa129f4410 - <rustc_query_impl[e9507846abed3558]::execution::ActiveJobGuard<()> as core[57570d04ba8eb63f]::ops::drop::Drop>::drop
+  19:     0x7ffa12a078c8 - <hashbrown[c929f6a4fe2db0c0]::raw::RawTable<usize>>::reserve_rehash::<indexmap[bfb06a004bcd082]::inner::get_hash<(&rustc_span[25c551d9978e7411]::def_id::DefId, &rustc_lint[ff356eb9a90f9e38]::impl_trait_overcaptures::ParamKind), ()>::{closure#0}>
+  20:     0x7ffa129f4e4b - <rustc_query_impl[e9507846abed3558]::execution::ActiveJobGuard<()> as core[57570d04ba8eb63f]::ops::drop::Drop>::drop
+  21:     0x7ffa12ac5461 - <rustc_lint[ff356eb9a90f9e38]::default_could_be_derived::WrongDefaultImpl as rustc_errors[c2b8568dcc2b5eab]::diagnostic::Diagnostic<()>>::into_diag
+  22:     0x7ffa12ac57a0 - <rustc_lint[ff356eb9a90f9e38]::default_could_be_derived::WrongDefaultImpl as rustc_errors[c2b8568dcc2b5eab]::diagnostic::Diagnostic<()>>::into_diag
+  23:     0x7ffa12ad240d - <rustc_lint[ff356eb9a90f9e38]::builtin::InternalEqTraitMethodImpls as rustc_lint[ff356eb9a90f9e38]::passes::LateLintPass>::check_impl_item
+  24:     0x7ffa105d8377 - rustc_lint[ff356eb9a90f9e38]::lint_mod
+  25:     0x7ffa0f32da8a - rustc_query_impl[e9507846abed3558]::self_profile::alloc_self_profile_query_strings
+  26:     0x7ffa0f2652cf - <rustc_privacy[561f016935af4e24]::DefIdsToImplsCollector as rustc_privacy[561f016935af4e24]::DefIdVisitor>::visit_def_id
+  27:     0x7ffa0f32dac9 - rustc_query_impl[e9507846abed3558]::self_profile::alloc_self_profile_query_strings
+  28:     0x7ffa0f367e3e - RINvNtNtNtNtCs7uUmbfRqPp3_4core5slice4sort6stable9quicksort9quicksortTRNtNtCs3f3hDOfqjQb_10rustc_span6symbol6SymbolRNtNtB1b_13span_encoding4SpanENCINvMNtCsg1aDjJ6Ud3l_5alloc5sliceSB15_11sort_by_keyB1P_NCNvXNtCslUt8NQvzo58_10rustc_lint16non_ascii_identsNtB3
+  29:     0x7ffa0f37a5a2 - rustc_lint[ff356eb9a90f9e38]::late::check_crate
+  30:     0x7ffa0c086c1f - <jiff[ab497618438a1dcb]::fmt::strtime::Display as core[57570d04ba8eb63f]::fmt::Display>::fmt
+  31:     0x7ffa0f8d960a - rustc_data_structures[80f7f66707b396b0]::sync::parallel::par_fns
+  32:     0x7ffa0c088829 - <jiff[ab497618438a1dcb]::fmt::strtime::Display as core[57570d04ba8eb63f]::fmt::Display>::fmt
+  33:     0x7ffa0f8d960a - rustc_data_structures[80f7f66707b396b0]::sync::parallel::par_fns
+  34:     0x7ffa0f96498e - rustc_interface[a5e57aae1aef5838]::passes::analysis
+  35:     0x7ffa0f32d5da - rustc_query_impl[e9507846abed3558]::self_profile::alloc_self_profile_query_strings
+  36:     0x7ffa0f21b959 - <rustc_privacy[561f016935af4e24]::DefIdsToImplsCollector as rustc_privacy[561f016935af4e24]::DefIdVisitor>::visit_def_id
+  37:     0x7ffa0f32d616 - rustc_query_impl[e9507846abed3558]::self_profile::alloc_self_profile_query_strings
+  38:     0x7ffa0c060088 - std[91f9a918aea500fd]::sys::backtrace::__rust_begin_short_backtrace::<std[91f9a918aea500fd]::thread::lifecycle::spawn_unchecked<ctrlc[3ee5f72686084f73]::set_handler_inner<rustc_driver_impl[4ccbe58f01cd902]::install_ctrlc_handler::{closure#0}>::{closure#0}, ()>::{closure#1}::{closure#0}::{closure#0}, ()>
+  39:     0x7ffa0c059865 - RINvNtNtCscx1ptWZUqVR_3std3sys9backtrace28___rust_begin_short_backtraceNCNCINvNtCsef3SRYXKT9I_15rustc_interface4util26run_in_thread_with_globalsNCINvB1e_31run_in_thread_pool_with_globalsNCINvNtB1g_9interface12run_compileruNCNvCspy2N7xwqd2_17rustc_driver_im
+  40:     0x7ffa0c064a27 - std[91f9a918aea500fd]::sys::backtrace::__rust_begin_short_backtrace::<std[91f9a918aea500fd]::thread::lifecycle::spawn_unchecked<ctrlc[3ee5f72686084f73]::set_handler_inner<rustc_driver_impl[4ccbe58f01cd902]::install_ctrlc_handler::{closure#0}>::{closure#0}, ()>::{closure#1}::{closure#0}::{closure#0}, ()>
+  41:     0x7ffa0f90be53 - std::sys::thread::windows::impl$0::new::thread_start
+                               at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library\std\src\sys\thread\windows.rs:58
+  42:     0x7ffae6d3efe3 - BaseThreadInitThunk
+  43:     0x7ffae7c7b1e0 - RtlUserThreadStart
+
+
+rustc version: 1.99.1 (58cf8f9c3 2026-10-13)
+platform: x86_64-pc-windows-msvc
+
+query stack during panic:
+#0 [attrs_for_def] collecting attributes of `horizon_client_render::world::World::below_world_y`
+#1 [lint_mod] linting module `game::creatures::projectile_world`
+#2 [analysis] running analysis passes on crate `horizon_client`
+end of query stack

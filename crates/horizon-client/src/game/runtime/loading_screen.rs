@@ -374,18 +374,48 @@ impl Loading {
         }
         // The failure screen: the setup's buttons (Android; its settings are the menu's), else a
         // tap picks the prepared resources to import.
-        if self.failure.is_some()
-            && !self.menu.options_open
-            && let WindowEvent::Touch(touch) = &event
-        {
-            if horizon_client::platform::registered() {
-                self.setup_touch(touch);
-            } else if touch.phase == winit::event::TouchPhase::Ended
-                && !horizon_client::platform::pick_file()
-            {
-                log::warn!("Horizon: no file picker to import resources with");
+        #[cfg(target_os = "android")]
+        if self.failure.is_some() && !self.menu.options_open {
+            let touch = match &event {
+                WindowEvent::Touch(touch) => Some(touch.clone()),
+                WindowEvent::CursorMoved { position, .. } => {
+                    *crate::game::input_mode::POINTER
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = (position.x, position.y);
+                    None
+                }
+                WindowEvent::MouseInput {
+                    state,
+                    button: winit::event::MouseButton::Left,
+                    ..
+                } => {
+                    let at = *crate::game::input_mode::POINTER
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    Some(winit::event::Touch {
+                        device_id: winit::event::DeviceId::dummy(),
+                        phase: if *state == winit::event::ElementState::Pressed {
+                            winit::event::TouchPhase::Started
+                        } else {
+                            winit::event::TouchPhase::Ended
+                        },
+                        location: winit::dpi::PhysicalPosition::new(at.0, at.1),
+                        force: None,
+                        id: u64::MAX,
+                    })
+                }
+                _ => None,
+            };
+            if let Some(touch) = &touch {
+                if horizon_client::platform::registered() {
+                    self.setup_touch(touch);
+                } else if touch.phase == winit::event::TouchPhase::Ended
+                    && !horizon_client::platform::pick_file()
+                {
+                    log::warn!("Horizon: no file picker to import resources with");
+                }
+                return;
             }
-            return;
         }
         follow_keymap(&mut event);
         let events = match &event {

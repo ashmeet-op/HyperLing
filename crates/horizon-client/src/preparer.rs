@@ -112,19 +112,28 @@ fn run(resources: &Path, started: Instant) -> Result<(), String> {
     if !horizon_prepare::exporters::available(&kit) {
         return Err("The app's exporter bundle is missing, outdated or damaged. Install the current APK again.".into());
     }
-    let jre = home.join("jre25");
-    starling_account::java::install(
-        runtime,
-        &jre,
-        &|done, total| {
-            *shared() = if done >= total {
-                Stage::Unpacking
-            } else {
-                Stage::Java(done, total, started)
-            };
-        },
-        &|| false,
-    )?;
+    let env_jre = std::env::var_os("HORIZON_JAVA_HOME")
+        .or_else(|| std::env::var_os("STARLING_JAVA_HOME"))
+        .or_else(|| std::env::var_os("JAVA_HOME"))
+        .map(PathBuf::from);
+    let jre = if let Some(path) = env_jre.filter(|p| p.is_dir()) {
+        path
+    } else {
+        let jre = home.join("jre25");
+        starling_account::java::install(
+            runtime,
+            &jre,
+            &|done, total| {
+                *shared() = if done >= total {
+                    Stage::Unpacking
+                } else {
+                    Stage::Java(done, total, started)
+                };
+            },
+            &|| false,
+        )?;
+        jre
+    };
     let temp = home.join("tmp");
     std::fs::create_dir_all(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
     let env = |path: &Path| path.display().to_string();

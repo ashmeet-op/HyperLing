@@ -1,0 +1,3 @@
+#ifndef GAME_ACTIVITY_LOG_H
+#define GAME_ACTIVITY_LOG_H
+#endif

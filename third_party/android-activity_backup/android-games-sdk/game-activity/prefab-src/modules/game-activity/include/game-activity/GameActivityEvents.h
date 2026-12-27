@@ -1,0 +1,3 @@
+#ifndef GAME_ACTIVITY_EVENTS_H
+#define GAME_ACTIVITY_EVENTS_H
+#endif

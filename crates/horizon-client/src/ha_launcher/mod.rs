@@ -289,8 +289,14 @@ pub fn start(private: &Path, home: &Path) -> Start {
     if open {
         acknowledge_play(private);
     }
-    let config = catalog::Config::load(home);
+    let mut config = catalog::Config::load(home);
     display::migrate_preferences(&config, home);
+    if std::env::var_os("HORIZON_OPEN_DIRECTLY").is_some()
+        || std::env::var_os("HORIZON_AUTOPLAY").is_some()
+        || cfg!(target_os = "android")
+    {
+        config.open_directly = true;
+    }
     if !open
         && (play || config.open_directly || config.onboarding == catalog::OnboardingState::Chosen)
     {

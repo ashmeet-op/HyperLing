@@ -23,6 +23,15 @@ impl Setup {
     pub(in crate::game) fn for_launch(resources: &Path) -> Self {
         let home = backend::data_dir();
         let mut config = Config::load(&home);
+        let open_directly = config.open_directly
+            || std::env::var_os("HORIZON_AUTOPLAY").is_some()
+            || std::env::var_os("HORIZON_OPEN_DIRECTLY").is_some();
+        if open_directly && config.onboarding == OnboardingState::Complete {
+            return Self {
+                onboarding: None,
+                ..Self::default()
+            };
+        }
         let pending = match config.onboarding {
             OnboardingState::Complete => false,
             OnboardingState::Pending | OnboardingState::Chosen => true,
@@ -39,7 +48,7 @@ impl Setup {
             onboarding: pending.then_some(Onboarding {
                 visible: resources.join("horizon-resources.json").is_file(),
                 chosen: config.onboarding == OnboardingState::Chosen,
-                directly: config.open_directly,
+                directly: open_directly,
                 error: None,
                 cursor: PhysicalPosition::new(-1.0, -1.0),
             }),
@@ -50,6 +59,12 @@ impl Setup {
 
 impl Loading {
     pub(in crate::game) fn show_onboarding(&mut self) -> bool {
+        let open_directly = std::env::var_os("HORIZON_AUTOPLAY").is_some()
+            || std::env::var_os("HORIZON_OPEN_DIRECTLY").is_some();
+        if open_directly {
+            self.finish_onboarding(true);
+            return false;
+        }
         let Some(onboarding) = &mut self.setup.onboarding else {
             return false;
         };
@@ -70,7 +85,9 @@ impl Loading {
             return false;
         };
         match event {
-            WindowEvent::Touch(touch) => self.setup_touch(touch),
+            WindowEvent::Touch(touch) => {
+                self.setup_touch(touch);
+            }
             WindowEvent::CursorMoved { position, .. } => onboarding.cursor = *position,
             WindowEvent::CursorLeft { .. } => {
                 onboarding.cursor = PhysicalPosition::new(-1.0, -1.0);

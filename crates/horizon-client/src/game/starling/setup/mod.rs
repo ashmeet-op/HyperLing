@@ -207,8 +207,12 @@ fn waiting(step: &Step) -> bool {
 }
 
 fn step(setup: &Setup, failure: &str) -> Step {
+    let open_directly = std::env::var_os("HORIZON_AUTOPLAY").is_some()
+        || std::env::var_os("HORIZON_OPEN_DIRECTLY").is_some();
     #[cfg(target_os = "android")]
-    if let Some(onboarding) = setup.onboarding.as_ref().filter(|setup| setup.visible) {
+    if !open_directly
+        && let Some(onboarding) = setup.onboarding.as_ref().filter(|setup| setup.visible)
+    {
         return Step::StartupScreen {
             directly: onboarding.directly,
             error: onboarding.error.clone(),
@@ -242,6 +246,9 @@ fn step(setup: &Setup, failure: &str) -> Step {
     account_step(setup, accounts::state())
 }
 fn account_step(setup: &Setup, state: State) -> Step {
+    if std::env::var_os("HORIZON_AUTOPLAY").is_some() {
+        return Step::Talking(tr("preparing"));
+    }
     if setup.offline_asked {
         return Step::Offline;
     }
@@ -656,8 +663,12 @@ impl Loading {
             (Files::Ready, _) if preparer::stage() == Stage::Idle && !self.setup.prepared => {
                 preparer::start(self.vanilla_root.clone());
             }
-            (Files::Missing, State::SignedIn(_))
-                if !self.setup.cancelled && self.setup.form.is_none() =>
+            (Files::Missing, state)
+                if !self.setup.cancelled
+                    && self.setup.form.is_none()
+                    && (matches!(state, State::SignedIn(_))
+                        || matches!(state, State::Offline | State::OfflineProfile(_))
+                        || std::env::var_os("HORIZON_AUTOPLAY").is_some()) =>
             {
                 accounts::download_files()
             }
@@ -943,8 +954,8 @@ impl Loading {
     }
 
     /// A finger lifted on a button acts.
-    pub(super) fn setup_touch(&mut self, touch: &Touch) {
-        let Some(window) = &self.window else { return };
+    pub(in crate::game) fn setup_touch(&mut self, touch: &Touch) -> bool {
+        let Some(window) = &self.window else { return false };
         let size = window.inner_size();
         let density = setup_density(size.width, size.height);
         let p = [
@@ -961,22 +972,19 @@ impl Loading {
             .into_iter()
             .flatten()
             .any(|(r, _)| inside(r));
-        // The water: a finger down casts, lifted it reels in.
+        let on_pond = !on_button && self.setup.pond.get().is_some_and(inside);
         match touch.phase {
-            TouchPhase::Started if !on_button && self.setup.pond.get().is_some_and(inside) => {
+            TouchPhase::Started if on_pond => {
                 self.setup.fishing.press(Instant::now(), p);
-                return;
+                return true;
             }
             TouchPhase::Ended | TouchPhase::Cancelled => self.setup.fishing.release(Instant::now()),
             _ => {}
         }
         if touch.phase != TouchPhase::Ended {
-            return;
+            return on_button || on_pond;
         }
-        if touch.phase == TouchPhase::Ended
-            && !on_button
-            && let Some(form) = &mut self.setup.form
-        {
+        if !on_button && let Some(form) = &mut self.setup.form {
             if let Some(i) = form
                 .rects
                 .get()
@@ -987,9 +995,13 @@ impl Loading {
             } else {
                 form.hide();
             }
-            return;
+            return true;
         }
-        self.setup_action_at(&inside);
+        if on_button {
+            self.setup_action_at(&inside);
+            return true;
+        }
+        false
     }
 
     fn setup_action_at(&mut self, inside: &impl Fn([f32; 4]) -> bool) {

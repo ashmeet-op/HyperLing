@@ -7,22 +7,6 @@
 
 use winit::platform::android::activity::AndroidApp;
 
-/// NativeActivity's entry point (the manifest's `android.app.func_name`): the game of this
-/// library, or of the build with native mods StarlingActivity loaded in its place.
-///
-/// # Safety
-///
-/// NativeActivity's call: an `ANativeActivity` and its saved state.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn starling_on_create(
-    activity: *mut std::ffi::c_void,
-    saved: *mut std::ffi::c_void,
-    saved_size: usize,
-) {
-    // SAFETY: NativeActivity's own arguments, passed on.
-    unsafe { horizon_client::android::on_create(activity, saved, saved_size) }
-}
-
 /// android-activity's entry point calls it on the game's thread.
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
@@ -126,6 +110,15 @@ extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onStorage(
     }
 }
 
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_onStorage(
+    env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    folder: jni::objects::JString,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_onStorage(env, _class, folder);
+}
+
 /// `StarlingActivity.nativeDocumentResult`: the launcher's file picker answered (request 4101).
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_nativeDocumentResult(
@@ -138,6 +131,17 @@ extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_nativeDocum
     horizon_client::ha_launcher::document_result(env, activity, request, result, uri);
 }
 
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_nativeDocumentResult(
+    env: jni::JNIEnv,
+    activity: jni::objects::JObject,
+    request: i32,
+    result: i32,
+    uri: jni::objects::JString,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_nativeDocumentResult(env, activity, request, result, uri);
+}
+
 /// `StarlingActivity.onImeHeight` (packaging/android/java), called on the UI thread.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onImeHeight(
@@ -146,6 +150,15 @@ extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onImeHeight
     pixels: i32,
 ) {
     horizon_client::android::set_ime_height(pixels);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_onImeHeight(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    pixels: i32,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_onImeHeight(_env, _class, pixels);
 }
 
 /// `StarlingActivity.onSafeInsets` (packaging/android/java), called on the UI thread.
@@ -159,6 +172,18 @@ extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onSafeInset
     bottom: i32,
 ) {
     horizon_client::android::set_safe_insets([left, top, right, bottom]);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_onSafeInsets(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_onSafeInsets(_env, _class, left, top, right, bottom);
 }
 
 /// `TextMirror.onMirrorEdit`, called on the UI thread.
@@ -177,6 +202,18 @@ extern "system" fn Java_io_github_juanluci_starling_TextMirror_onMirrorEdit(
     horizon_client::android::mirror_edit(String::from(text), cursor, anchor, generation);
 }
 
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_TextMirror_onMirrorEdit(
+    env: jni::JNIEnv,
+    class: jni::objects::JClass,
+    text: jni::objects::JString,
+    cursor: i32,
+    anchor: i32,
+    generation: i32,
+) {
+    Java_io_github_juanluci_starling_TextMirror_onMirrorEdit(env, class, text, cursor, anchor, generation);
+}
+
 /// `TextMirror.onMirrorAction`, called on the UI thread.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_juanluci_starling_TextMirror_onMirrorAction(
@@ -184,6 +221,14 @@ extern "system" fn Java_io_github_juanluci_starling_TextMirror_onMirrorAction(
     _class: *mut std::ffi::c_void,
 ) {
     horizon_client::android::mirror_action();
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_TextMirror_onMirrorAction(
+    env: *mut std::ffi::c_void,
+    class: *mut std::ffi::c_void,
+) {
+    Java_io_github_juanluci_starling_TextMirror_onMirrorAction(env, class);
 }
 
 /// `TextMirror.onMirrorKey`, called on the UI thread.
@@ -196,6 +241,15 @@ extern "system" fn Java_io_github_juanluci_starling_TextMirror_onMirrorKey(
     horizon_client::android::mirror_key(code);
 }
 
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_TextMirror_onMirrorKey(
+    env: *mut std::ffi::c_void,
+    class: *mut std::ffi::c_void,
+    code: i32,
+) {
+    Java_io_github_juanluci_starling_TextMirror_onMirrorKey(env, class, code);
+}
+
 /// `StarlingActivity.onPointerCaptureLost`, called on the UI thread.
 #[unsafe(no_mangle)]
 extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onPointerCaptureLost(
@@ -203,6 +257,52 @@ extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onPointerCa
     _class: *mut std::ffi::c_void,
 ) {
     horizon_client::android::note_pointer_capture_lost();
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_onPointerCaptureLost(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_onPointerCaptureLost(_env, _class);
+}
+
+/// `StarlingActivity.capturePointer`, called on the UI thread.
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_capturePointer(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    capture: jni::sys::jboolean,
+) {
+    horizon_client::android::note_grab_state_changed(capture != 0);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_capturePointer(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    capture: jni::sys::jboolean,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_capturePointer(_env, _class, capture);
+}
+
+/// `StarlingActivity.onGrabStateChanged`, called on the UI thread.
+#[unsafe(no_mangle)]
+extern "system" fn Java_io_github_juanluci_starling_StarlingActivity_onGrabStateChanged(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    grabbing: jni::sys::jboolean,
+) {
+    horizon_client::android::note_grab_state_changed(grabbing != 0);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperlauncher_android_HyperActivity_onGrabStateChanged(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    grabbing: jni::sys::jboolean,
+) {
+    Java_io_github_juanluci_starling_StarlingActivity_onGrabStateChanged(_env, _class, grabbing);
 }
 
 /// The system diagnostics window calls this on its worker, without starting the game.
@@ -242,3 +342,206 @@ extern "system" fn Java_io_github_juanluci_starling_DiagnosticsActivity_makeRepo
         }
     }
 }
+
+/// JNI bindings for `com.ashmeet.hyperbackend.game.platform.backend.HyperBackend`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_nativeSendMousePosition(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    x: f64,
+    y: f64,
+) {
+    horizon_client::android::info(&format!("Starling: HyperBackend nativeSendMousePosition({x}, {y})"));
+    horizon_client::android::inject_mouse_moved(x, y);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_nativeSendMouseMotion(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    dx: f32,
+    dy: f32,
+) {
+    horizon_client::android::info(&format!("Starling: HyperBackend nativeSendMouseMotion({dx}, {dy})"));
+    horizon_client::android::inject_mouse_motion(dx as f64, dy as f64);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_nativeSendMouseEvent(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    button: i32,
+    state: i32,
+    _mods: i32,
+) {
+    horizon_client::android::info(&format!("Starling: HyperBackend nativeSendMouseEvent(button={button}, state={state})"));
+    horizon_client::android::inject_mouse_button(button, state != 0);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_nativeSendScrollEvent(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    x: f64,
+    y: f64,
+) {
+    horizon_client::android::info(&format!("Starling: HyperBackend nativeSendScrollEvent({x}, {y})"));
+    horizon_client::android::inject_mouse_wheel(x as f32, y as f32);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_nativeSendRawKeyEvent(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    key: i32,
+    state: i32,
+    _mods: i32,
+    codepoint: jni::sys::jchar,
+) -> jni::sys::jboolean {
+    horizon_client::android::info(&format!("Starling: HyperBackend nativeSendRawKeyEvent(key={key}, state={state}, codepoint={codepoint})"));
+    if codepoint != 0 && state != 0 {
+        let ch = char::from_u32(codepoint as u32).unwrap_or('\0');
+        if ch != '\0' {
+            horizon_client::android::queue_typed_text(ch.to_string());
+        }
+    }
+    horizon_client::android::inject_key_event(key, state != 0);
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_nativeSendBulkUnicodeEvent(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    text: jni::objects::JString,
+    _mods: i32,
+) {
+    if let Ok(text) = env.get_string(&text) {
+        let s = String::from(text);
+        horizon_client::android::info(&format!("Starling: HyperBackend nativeSendBulkUnicodeEvent('{s}')"));
+        horizon_client::android::queue_typed_text(s);
+    }
+}
+
+/// `HyperBackend.surfaceCreated`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_surfaceCreated(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    _surface: jni::objects::JObject,
+) {}
+
+/// `HyperBackend.surfaceUpdated`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_surfaceUpdated(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) {}
+
+/// `HyperBackend.surfaceDestroyed`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_surfaceDestroyed(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) {}
+
+/// `HyperBackend.sendMousePosition`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendMousePosition(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+) {}
+
+/// `HyperBackend.sendMouseEvent`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendMouseEvent(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _button: i32,
+    _state: i32,
+    _mods: i32,
+) {}
+
+/// `HyperBackend.sendKeyEvent` (key, state, mods, codepoint)
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendKeyEvent__IIIC(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _key: i32,
+    _state: i32,
+    _mods: i32,
+    _codepoint: jni::sys::jchar,
+) -> jni::sys::jboolean {
+    0
+}
+
+/// `HyperBackend.sendKeyEvent` (key, state, mods)
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendKeyEvent__III(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _key: i32,
+    _state: i32,
+    _mods: i32,
+) -> jni::sys::jboolean {
+    0
+}
+
+/// `HyperBackend.sendKeyEvent` (key, state: boolean, mods)
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendKeyEvent__IIZI(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _key: i32,
+    _state: jni::sys::jboolean,
+    _mods: i32,
+) -> jni::sys::jboolean {
+    0
+}
+
+/// `HyperBackend.sendScrollEvent`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendScrollEvent(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _x: f64,
+    _y: f64,
+) {}
+
+/// `HyperBackend.sendBulkUnicodeEvent`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendBulkUnicodeEvent(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    text: jni::objects::JString,
+    _mods: i32,
+) {
+    if !text.is_null() {
+        let _ = env.get_string(&text);
+    }
+}
+
+/// `HyperBackend.setHovered`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_setHovered(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _hovered: jni::sys::jboolean,
+) {}
+
+/// `HyperBackend.setVisible`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_setVisible(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _visible: jni::sys::jboolean,
+) {}
+
+/// `HyperBackend.sendMouseMotion`
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBackend_sendMouseMotion(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    _dx: f32,
+    _dy: f32,
+) {}

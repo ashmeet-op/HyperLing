@@ -554,6 +554,10 @@ impl Game<'_> {
     pub(in crate::game) fn android_keyboard(&mut self, keyboard: bool) {
         for event in crate::android::take_mirror_events() {
             match event {
+                crate::android::MirrorEvent::Type(text) => {
+                    log::info!("Horizon: typing text event: {text:?}");
+                    let _ = self.type_into_screen(&text);
+                }
                 crate::android::MirrorEvent::Edit {
                     text,
                     cursor,

@@ -29,6 +29,12 @@ static void *open_library(const char *path) {
 int main(int argc, char **argv) {
     const char *home = getenv("STARLING_JAVA_HOME");
     if (home == NULL || home[0] == '\0') {
+        home = getenv("HORIZON_JAVA_HOME");
+    }
+    if (home == NULL || home[0] == '\0') {
+        home = getenv("HYPER_HORIZON_JAVA_HOME");
+    }
+    if (home == NULL || home[0] == '\0') {
         fprintf(stderr, "starling java: STARLING_JAVA_HOME is not set\n");
         return 2;
     }
@@ -46,14 +52,28 @@ int main(int argc, char **argv) {
         return 2;
     }
     strcpy(slash, "/libc++_shared.so");
-    if (open_library(path) == NULL) {
-        return 2;
+    if (open_library(path) == NULL && open_library("libc++_shared.so") == NULL) {
+        open_library("libc++.so");
     }
-    if (snprintf(path, sizeof(path), "%s/lib/libjli.so", home) >= (int)sizeof(path)) {
-        return 2;
+    static const char *jli_patterns[] = {
+        "%s/lib/libjli.so",
+        "%s/lib/jli/libjli.so",
+        "%s/lib/server/libjli.so",
+        "%s/lib/server/libjvm.so",
+        "%s/lib/client/libjvm.so",
+        NULL
+    };
+    void *jli = NULL;
+    for (int i = 0; jli_patterns[i] != NULL; i++) {
+        if (snprintf(path, sizeof(path), jli_patterns[i], home) < (int)sizeof(path)) {
+            jli = open_library(path);
+            if (jli != NULL) {
+                break;
+            }
+        }
     }
-    void *jli = open_library(path);
     if (jli == NULL) {
+        fprintf(stderr, "starling java: cannot find libjli.so in %s\n", home);
         return 2;
     }
     jli_launch launch = (jli_launch)dlsym(jli, "JLI_Launch");

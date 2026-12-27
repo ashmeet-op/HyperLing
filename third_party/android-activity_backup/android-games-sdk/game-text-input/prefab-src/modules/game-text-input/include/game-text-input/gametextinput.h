@@ -1,0 +1,3 @@
+#ifndef GAMETEXTINPUT_H
+#define GAMETEXTINPUT_H
+#endif

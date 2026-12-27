@@ -1,8 +1,8 @@
 //! Android hooks of the game (Starling): what `game` reaches through `crate::android::`, and the
-//! process's start-up on a NativeActivity.
+//! process's start-up on GameActivity.
 //!
 //! The cdylib (horizon-android, `android_lib.rs`) is only the entry points Android and the JVM look
-//! up by name (`android_main`, `starling_on_create`, the `Java_...` native methods): they call the
+//! up by name (`android_main`, the `Java_...` native methods): they call the
 //! functions here. `main` gives the process what the desktop binary gets from its launcher (the
 //! game folder as the current directory and `HORIZON_HOME`, the command line) and then starts the
 //! game as `entry::main` does.
@@ -38,57 +38,6 @@ pub fn set_native_libs_opened(ids: Vec<&'static str>) {
 /// The native mods this start opened from their own libraries, none before or without them.
 pub fn native_libs_opened() -> &'static [&'static str] {
     NATIVE_LIBS_OPENED.get().map_or(&[], Vec::as_slice)
-}
-
-/// NativeActivity's entry point (the manifest's `android.app.func_name`, through the cdylib's
-/// `starling_on_create`): the game of this library, or of the build with native mods
-/// StarlingActivity loaded in its place (`STARLING_GAME_LIBRARY`, NativeMods.java). The activity
-/// loaded that build first, for its Java native methods; dlopen finds it loaded, so the activity
-/// and the game share one library.
-///
-/// # Safety
-///
-/// NativeActivity's call: an `ANativeActivity` and its saved state.
-pub unsafe fn on_create(
-    activity: *mut std::ffi::c_void,
-    saved: *mut std::ffi::c_void,
-    saved_size: usize,
-) {
-    unsafe extern "C" {
-        /// android-activity's entry point, which runs `android_main`.
-        fn ANativeActivity_onCreate(
-            activity: *mut std::ffi::c_void,
-            saved: *mut std::ffi::c_void,
-            saved_size: usize,
-        );
-    }
-    type OnCreate = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, usize);
-    let own: OnCreate = ANativeActivity_onCreate;
-    if let Some(path) = std::env::var_os("STARLING_GAME_LIBRARY") {
-        use std::os::unix::ffi::OsStrExt;
-        let path = std::ffi::CString::new(path.as_bytes()).unwrap_or_default();
-        // SAFETY: NUL-terminated names; RTLD_NOW (2). The symbol is android-activity's entry
-        // point in a build of this same source, so it has the signature declared above.
-        let entry = unsafe {
-            let build = dlopen(path.as_ptr(), 2);
-            if build.is_null() {
-                std::ptr::null_mut()
-            } else {
-                dlsym(build, c"ANativeActivity_onCreate".as_ptr())
-            }
-        };
-        if !entry.is_null() && entry != own as *mut std::ffi::c_void {
-            // SAFETY: see above.
-            let entry = unsafe { std::mem::transmute::<*mut std::ffi::c_void, OnCreate>(entry) };
-            return unsafe { entry(activity, saved, saved_size) };
-        }
-        logcat(
-            log::Level::Error,
-            "the build with native mods has no entry point: playing the APK's own game",
-        );
-    }
-    // SAFETY: NativeActivity's own arguments, passed on.
-    unsafe { own(activity, saved, saved_size) }
 }
 
 /// Run `f` with the activity, on the calling thread (attached to the VM for the call). None
@@ -189,11 +138,32 @@ fn library_dir() -> Option<PathBuf> {
 
 /// A file of the APK's assets/, whole.
 fn asset(name: &str) -> Option<Vec<u8>> {
-    let name = std::ffi::CString::new(name).ok()?;
-    let mut asset = APP.get()?.asset_manager().open(&name)?;
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut asset, &mut bytes).ok()?;
-    Some(bytes)
+    if let Some(app) = APP.get() {
+        if let Ok(cname) = std::ffi::CString::new(name) {
+            if let Some(mut asset) = app.asset_manager().open(&cname) {
+                let mut bytes = Vec::new();
+                if std::io::Read::read_to_end(&mut asset, &mut bytes).is_ok() && !bytes.is_empty() {
+                    return Some(bytes);
+                }
+            }
+        }
+    }
+    let private = logging::private_home();
+    for path in [
+        private.join("assets").join(name),
+        private.join(name),
+        logging::game_home().join("assets").join(name),
+        logging::game_home().join(name),
+    ] {
+        if path.is_file() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if !bytes.is_empty() {
+                    return Some(bytes);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// The device's Android API level (`android.os.Build.VERSION.SDK_INT`), for a custom GPU
@@ -858,6 +828,8 @@ pub enum MirrorEvent {
     Action,
     /// A key for the game: Android's KEYCODE_*.
     Key(i32),
+    /// Typed text events.
+    Type(String),
 }
 
 /// The editor's events, from the UI thread, until the game's next frame.
@@ -877,6 +849,15 @@ fn mirror_event(event: MirrorEvent) {
 /// The editor's events since the last call.
 pub fn take_mirror_events() -> Vec<MirrorEvent> {
     std::mem::take(&mut *MIRROR_EVENTS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Queue typed text from HyperBackend.
+pub fn queue_typed_text(text: String) {
+    if !text.is_empty() {
+        log::info!("Horizon: queue_typed_text({text:?})");
+        input::inject_text(text.clone());
+        mirror_event(MirrorEvent::Type(text));
+    }
 }
 
 /// `TextMirror.onMirrorEdit`, called on the UI thread.
@@ -989,6 +970,10 @@ mod input {
         /// How far the mouse went, in pixels, right and down positive: the view turns by it
         /// while the game holds the pointer.
         Motion(f64, f64),
+        /// A key event (GLFW keycode, down).
+        Key(i32, bool),
+        /// Text typed on the on-screen keyboard.
+        Text(std::string::String),
     }
 
     struct Mouse {
@@ -1135,16 +1120,74 @@ mod input {
     pub fn keyboard_used() -> bool {
         KEYBOARD_USED.swap(false, Ordering::Relaxed)
     }
+
+    pub fn inject_mouse_moved(x: f64, y: f64) {
+        let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
+        mouse.taken = true;
+        mouse.events.push(MouseEvent::Moved(x, y));
+    }
+
+    pub fn inject_mouse_motion(dx: f64, dy: f64) {
+        let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
+        mouse.taken = true;
+        mouse.events.push(MouseEvent::Motion(dx, dy));
+    }
+
+    pub fn inject_mouse_button(button: i32, down: bool) {
+        let mb = match button {
+            0 | 1 => MouseButton::Left,
+            2 => MouseButton::Right,
+            3 => MouseButton::Middle,
+            4 => MouseButton::Back,
+            5 => MouseButton::Forward,
+            other => MouseButton::Other(other as u16),
+        };
+        let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
+        mouse.taken = true;
+        mouse.events.push(MouseEvent::Button(mb, down));
+    }
+
+    pub fn inject_mouse_wheel(dx: f32, dy: f32) {
+        let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
+        mouse.taken = true;
+        mouse.events.push(MouseEvent::Wheel(-dx, dy));
+    }
+
+    pub fn inject_key_event(key: i32, down: bool) {
+        KEYBOARD_USED.store(true, Ordering::Relaxed);
+        let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
+        mouse.taken = true;
+        mouse.events.push(MouseEvent::Key(key, down));
+    }
+
+    pub fn inject_text(text: std::string::String) {
+        let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
+        mouse.taken = true;
+        mouse.events.push(MouseEvent::Text(text));
+    }
 }
 
-pub use input::{MouseEvent, keyboard_used, pad_state, take_mouse_events};
+pub use input::{
+    MouseEvent, inject_key_event, inject_mouse_button, inject_mouse_motion, inject_mouse_moved,
+    inject_mouse_wheel, inject_text, keyboard_used, pad_state, take_mouse_events,
+};
 
 /// Android took the captured pointer back while the game held it (StarlingActivity).
 static POINTER_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static GRABBED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// `StarlingActivity.onPointerCaptureLost`, called on the UI thread.
 pub fn note_pointer_capture_lost() {
     POINTER_LOST.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `StarlingActivity.onGrabStateChanged`, called on the UI thread.
+pub fn note_grab_state_changed(grabbing: bool) {
+    GRABBED.store(grabbing, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_grabbed() -> bool {
+    GRABBED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Whether Android took the captured pointer back since the last call (focus lost, the system's
@@ -1156,15 +1199,19 @@ pub fn pointer_capture_lost() -> bool {
 /// Capture the mouse for the game's mouse look, or let it go (StarlingActivity.capturePointer):
 /// captured, its moves come as relative motion and its pointer hides.
 pub fn capture_pointer(capture: bool) {
-    with_activity(|env, activity| {
+    log::info!("Starling: capture_pointer({capture})");
+    let result = with_activity(|env, activity| {
         env.call_method(
             activity,
             "capturePointer",
             "(Z)V",
             &[jni::objects::JValue::Bool(u8::from(capture))],
         )
-        .map(drop)
+            .map(drop)
     });
+    if result.is_none() {
+        log::warn!("Starling: capturePointer call failed");
+    }
 }
 
 /// A controller's maker, its USB vendor id (StarlingActivity.padVendor), for its button pictures.
@@ -1264,6 +1311,10 @@ fn command_line(home: &Path) -> (Vec<String>, Vec<(String, String)>) {
 /// game's logger.
 pub fn warn(message: &str) {
     logcat(log::Level::Warn, message);
+}
+
+pub fn info(message: &str) {
+    logcat(log::Level::Info, message);
 }
 
 /// The game's console lines in logcat, under the tag `starling`.
@@ -1531,6 +1582,10 @@ pub fn main(
     platform: fn() -> Result<(), String>,
     start: fn(crate::entry::Startup),
 ) {
+    unsafe {
+        std::env::set_var("HORIZON_OPEN_DIRECTLY", "1");
+        std::env::set_var("HORIZON_AUTOPLAY", "1");
+    }
     // winit's event loop is made once a process. Android can start a new activity in a process
     // the game is ending (a restart into a world with other mods did: "EventLoop can't be
     // recreated", reported as a crash): end it at once, and the activity's next start is fresh.
@@ -1567,13 +1622,37 @@ pub fn main(
     {
         hide_from_gallery(&home);
     }
-    let (args, env) = command_line(&private);
+    let (mut args, env) = command_line(&private);
     // SAFETY: no other thread of ours runs yet; the game reads these from its threads afterwards.
     unsafe {
         std::env::set_var("HORIZON_HOME", &home);
         std::env::set_var("HORIZON_PRIVATE", &private);
         for (name, value) in &env {
             std::env::set_var(name, value);
+        }
+        for (target, aliases) in [
+            ("HORIZON_HOME", &["STARLING_HOME", "HYPER_HORIZON_HOME"][..]),
+            ("HORIZON_GAME_DIR", &["STARLING_GAME_DIR", "HYPER_HORIZON_GAME_DIR"]),
+            ("HORIZON_QUICK_PLAY_WORLD", &["STARLING_QUICK_PLAY_WORLD", "HYPER_HORIZON_QUICK_PLAY_WORLD"]),
+            ("HORIZON_QUICK_PLAY_SERVER", &["STARLING_QUICK_PLAY_SERVER", "HYPER_HORIZON_QUICK_PLAY_SERVER"]),
+            ("HORIZON_AUTOPLAY", &["STARLING_AUTOPLAY", "HYPER_HORIZON_AUTOPLAY"]),
+            ("HORIZON_ACCOUNT_NAME", &["STARLING_ACCOUNT_NAME", "HYPER_HORIZON_ACCOUNT_NAME", "HORIZON_PLAYER_NAME", "STARLING_PLAYER_NAME", "HYPER_HORIZON_PLAYER_NAME"]),
+            ("HORIZON_ACCOUNT_UUID", &["STARLING_ACCOUNT_UUID", "HYPER_HORIZON_ACCOUNT_UUID"]),
+            ("HORIZON_ACCOUNT_TOKEN", &["STARLING_ACCOUNT_TOKEN", "HYPER_HORIZON_ACCOUNT_TOKEN"]),
+            ("HORIZON_ACCOUNT_TYPE", &["STARLING_ACCOUNT_TYPE", "HYPER_HORIZON_ACCOUNT_TYPE"]),
+            ("HORIZON_SKIN_PATH", &["STARLING_SKIN_PATH", "HYPER_HORIZON_SKIN_PATH"]),
+            ("HORIZON_CAPE_PATH", &["STARLING_CAPE_PATH", "HYPER_HORIZON_CAPE_PATH"]),
+            ("HORIZON_LOCK_DIR", &["STARLING_LOCK_DIR", "HYPER_HORIZON_LOCK_DIR"]),
+            ("HORIZON_JAVA_HOME", &["STARLING_JAVA_HOME", "HYPER_HORIZON_JAVA_HOME"]),
+        ] {
+            if std::env::var_os(target).is_none() {
+                for alias in aliases {
+                    if let Some(val) = std::env::var_os(alias) {
+                        std::env::set_var(target, val);
+                        break;
+                    }
+                }
+            }
         }
         // Starling is not Horizon: no live count ping to Horizon's telemetry server (and no
         // other sending) unless the test arguments ask; a phone has no Discord to show to.
@@ -1584,6 +1663,47 @@ pub fn main(
             if std::env::var_os(name).is_none() {
                 std::env::set_var(name, value);
             }
+        }
+    }
+
+    // Convert resolved environment variables into active launch options
+    if let Ok(val) = std::env::var("HORIZON_GAME_DIR") {
+        if !val.trim().is_empty() {
+            args.push("--game-dir".into());
+            args.push(val);
+        }
+    }
+    if let Ok(val) = std::env::var("HORIZON_QUICK_PLAY_WORLD") {
+        if !val.trim().is_empty() {
+            args.push("--world".into());
+            args.push(val);
+        }
+    }
+    if let Ok(val) = std::env::var("HORIZON_QUICK_PLAY_SERVER") {
+        if !val.trim().is_empty() {
+            args.push("--server".into());
+            args.push(val);
+        }
+    }
+    if let Ok(val) = std::env::var("HORIZON_ACCOUNT_NAME") {
+        if !val.trim().is_empty() {
+            args.push("--name".into());
+            args.push(val.clone());
+
+            let uuid = std::env::var("HORIZON_ACCOUNT_UUID")
+                .ok()
+                .and_then(|u| horizon_client::auth::parse_uuid(&u))
+                .unwrap_or(0);
+            let token = std::env::var("HORIZON_ACCOUNT_TOKEN").unwrap_or_default();
+            let is_ely = std::env::var("HORIZON_ACCOUNT_TYPE")
+                .map_or(false, |t| t.eq_ignore_ascii_case("ely"));
+            let session = if is_ely {
+                horizon_client::auth::AuthSession::ely(&val, uuid, &token)
+            } else {
+                horizon_client::auth::AuthSession::new(&val, uuid, &token)
+            };
+            horizon_client::auth::set_current(session);
+            horizon_client::auth::prepare_chat_keys(true);
         }
     }
     if let Err(e) = std::env::set_current_dir(&home) {

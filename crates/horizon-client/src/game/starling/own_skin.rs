@@ -418,6 +418,25 @@ impl Game<'_> {
 
     /// The playing profile's own choice (`SkinChoice::for_profile`), put on, the profile noted.
     fn put_on_profile_skin(&mut self) -> Result<(), String> {
+        if let Ok(path) = std::env::var("HORIZON_SKIN_PATH") {
+            let path = PathBuf::from(path);
+            if path.is_file() {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    if let Ok(rgba) = horizon_client::own_skin::decode(&bytes) {
+                        self.skin_3d.borrow_mut().forget(LOCATION);
+                        let skin = &mut self.own_skin;
+                        skin.loaded = true;
+                        skin.image = Some(rgba);
+                        skin.uploaded = false;
+                        skin.choice = SkinChoice {
+                            file: Some(path.file_name().map_or_else(|| "custom.png".into(), |f| f.to_string_lossy().to_string())),
+                            slim: false,
+                        };
+                        return Ok(());
+                    }
+                }
+            }
+        }
         let key = horizon_client::accounts::player_key();
         let choice = if cfg!(target_os = "android") {
             SkinChoice::for_game(&Self::player_dir(), key.as_deref())
