@@ -45,6 +45,7 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import androidx.annotation.Keep;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.system.ErrnoException;
@@ -148,6 +149,10 @@ public class StarlingActivity extends NativeActivity {
 
     /** Android took back the pointer the game had captured (android_lib.rs). */
     private static native void onPointerCaptureLost();
+
+    /** The mouse grab state changed (android_lib.rs). */
+    @Keep
+    private static native void onGrabStateChanged(boolean grabbing);
 
     /** The launcher's picker answered: its request, its result code and the document (android_lib.rs). */
     private native void nativeDocumentResult(int request, int result, String uri);
@@ -311,6 +316,7 @@ public class StarlingActivity extends NativeActivity {
      * and releaseMouse): captured, its pointer hides and its moves come to the game as relative
      * motion, through NativeActivity's input queue like every other event.
      */
+    @Keep
     public void capturePointer(final boolean capture) {
         runOnUiThread(new Runnable() {
             @Override
@@ -322,6 +328,7 @@ public class StarlingActivity extends NativeActivity {
                 } else {
                     decor.releasePointerCapture();
                 }
+                onGrabStateChanged(capture);
             }
         });
     }
@@ -329,6 +336,7 @@ public class StarlingActivity extends NativeActivity {
     @Override
     public void onPointerCaptureChanged(boolean hasCapture) {
         super.onPointerCaptureChanged(hasCapture);
+        onGrabStateChanged(hasCapture);
         // Lost while the game holds it (the window's focus went): the game lets go too.
         if (!hasCapture && pointerWanted) {
             pointerWanted = false;

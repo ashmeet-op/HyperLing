@@ -65,11 +65,11 @@ impl Game<'_> {
         // A composited view renders offscreen but its keyboard/mouse owner still
         // controls a visible native window. A headless offscreen run never does.
         if self.pending_save.is_none()
-            && self.captured
             && self.focused
             && self.keyboard_mouse
             && (!self.options.offscreen || self.split_window)
             && self.screen == Screen::Playing
+            && self.title.is_none()
         {
             self.note_input(
                 input_trace::InputOrigin::User,
@@ -173,6 +173,10 @@ impl Game<'_> {
     /// the cursor where it is. Like GLFW's `glfwSetCursorPos`, nothing warps
     /// while the window is unfocused (losing focus releases the pointer).
     pub(super) fn capture(&mut self, capture: bool) {
+        let capture = capture
+            && self.title.is_none()
+            && self.screen == Screen::Playing
+            && !self.screen_over_playing();
         // A guest's action (`as_guest`) opens and closes screens on the
         // guest's own client: the window's pointer stays the host's (#687).
         if self.lan_acting.is_some() {
@@ -230,7 +234,8 @@ impl Game<'_> {
             self.captured =
                 capture && self.input_mode == horizon_client::input_mode::InputMode::KeyboardMouse;
             self.capture_mode = None;
-            if self.captured != was_grabbed {
+            let need_sys_call = self.captured != was_grabbed || (self.captured && !crate::android::is_grabbed());
+            if need_sys_call {
                 crate::android::capture_pointer(self.captured);
             }
         }

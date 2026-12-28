@@ -75,6 +75,10 @@ impl Game<'_> {
     /// are a plain assignment.
     pub(super) fn set_screen(&mut self, screen: Screen) {
         if self.screen == screen {
+            let want = screen == Screen::Playing && self.title.is_none() && !self.screen_over_playing();
+            if self.captured != want {
+                self.capture(want);
+            }
             return;
         }
         let mut screen = screen;
@@ -146,8 +150,9 @@ impl Game<'_> {
             self.left = false;
             self.right = false;
             self.mining = None;
-            self.capture(false);
         }
+        let want = screen == Screen::Playing && self.title.is_none() && !self.screen_over_playing();
+        self.capture(want);
         self.build_screen();
     }
     /// The events of one change of screen, in order, for
@@ -361,6 +366,8 @@ impl Game<'_> {
             self.title_change(None);
         }
         self.title = None;
+        let want = self.screen == Screen::Playing && !self.screen_over_playing();
+        self.capture(want);
         self.build_screen();
         self.screen_state.observed = self.observed_now();
     }

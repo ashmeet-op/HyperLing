@@ -316,15 +316,63 @@ impl Game<'_> {
     /// A Microsoft account's own skin as its profile last had it (`accounts::player_skin`, read
     /// again after an upload), where no file of the skins folder is chosen.
     fn account_worn(&mut self) -> Worn {
-        let Some((url, slim)) = horizon_client::accounts::player_skin() else {
-            return Worn::Default;
-        };
-        let textures = horizon_client::skins::Textures {
-            skin: Some(url),
-            slim,
-            ..Default::default()
-        };
-        self.worn_textures(&textures)
+        if let Some((url, slim)) = horizon_client::accounts::player_skin() {
+            let textures = horizon_client::skins::Textures {
+                skin: Some(url),
+                slim,
+                ..Default::default()
+            };
+            return self.worn_textures(&textures);
+        }
+        match self.microsoft_account_textures() {
+            Some(textures) => self.worn_textures(&textures),
+            None => Worn::Waiting,
+        }
+    }
+
+    fn microsoft_account_textures(&self) -> Option<horizon_client::skins::Textures> {
+        static MS_SKIN_CACHE: std::sync::Mutex<Option<Option<horizon_client::skins::Textures>>> =
+            std::sync::Mutex::new(None);
+        static MS_SKIN_FETCHING: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+
+        if let Ok(guard) = MS_SKIN_CACHE.lock() {
+            if let Some(cached) = guard.as_ref() {
+                return cached.clone();
+            }
+        }
+        if !MS_SKIN_FETCHING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            std::thread::Builder::new()
+                .name("ms-skin-fetch".into())
+                .spawn(move || {
+                    let textures = (|| {
+                        if let Some(session) = horizon_client::auth::current() {
+                            if !session.is_ely() {
+                                if let Some(tex) = horizon_client::auth::own_textures(&session) {
+                                    return Some(tex);
+                                }
+                                if session.uuid != 0 {
+                                    return fetch_textures_by_uuid(session.uuid);
+                                }
+                            }
+                        }
+                        if let Ok(val) = std::env::var("HORIZON_ACCOUNT_UUID") {
+                            if let Some(uuid) = horizon_client::auth::parse_uuid(&val) {
+                                if uuid != 0 {
+                                    return fetch_textures_by_uuid(uuid);
+                                }
+                            }
+                        }
+                        None
+                    })();
+                    if let Ok(mut guard) = MS_SKIN_CACHE.lock() {
+                        *guard = Some(textures);
+                    }
+                    MS_SKIN_FETCHING.store(false, std::sync::atomic::Ordering::Relaxed);
+                })
+                .ok();
+        }
+        None
     }
 
     /// `textures`' skin, once downloaded and in its atlas slot.
@@ -666,4 +714,33 @@ impl Game<'_> {
             name: String::new(),
         });
     }
+}
+
+fn fetch_textures_by_uuid(uuid: u128) -> Option<horizon_client::skins::Textures> {
+    let hex = format!("{:032x}", uuid);
+    let url = format!("https://sessionserver.mojang.com/session/minecraft/profile/{hex}");
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(5))
+        .build();
+    let response = agent.get(&url).call().ok()?;
+    if response.status() != 200 {
+        return None;
+    }
+    let body = response.into_string().ok()?;
+    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let props = json.get("properties")?.as_array()?;
+    let tex_prop = props
+        .iter()
+        .find(|p| p.get("name").and_then(|n| n.as_str()) == Some("textures"))?;
+    let val = tex_prop.get("value")?.as_str()?;
+    let sig = if tex_prop.get("signature").is_some() {
+        horizon_client::skins::Signature::Signed
+    } else {
+        horizon_client::skins::Signature::Unsigned
+    };
+    Some(horizon_client::skins::unpack(
+        val,
+        sig,
+        horizon_client::skins::texture_uris(),
+    ))
 }

@@ -31,8 +31,11 @@ pub fn dir() -> PathBuf {
 }
 
 /// Where the official files go, in the official launcher's layout (`versions/`, `libraries/`,
-/// `assets/`): the private folder, never shared storage.
+/// `assets/`): `HORIZON_MINECRAFT_DIR` if set, else the private folder, never shared storage.
 pub fn files_root() -> PathBuf {
+    if let Some(dir) = std::env::var_os("HORIZON_MINECRAFT_DIR").filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
     crate::logging::private_home().join("minecraft")
 }
 

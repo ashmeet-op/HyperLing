@@ -12,15 +12,17 @@ struct Editor {
     active: bool,
     generation: i32,
     text: String,
-    /// The keyboard's Enter (its action key) or Back since the last poll.
+    /// The keyboard's Enter (its action key), Back or Backspace since the last poll.
     keys: Vec<Key>,
 }
+
 #[derive(Clone, Copy)]
 pub enum Key {
     Enter,
     Back,
     Backspace,
 }
+
 static EDITOR: Mutex<Editor> = Mutex::new(Editor {
     active: false,
     generation: 0,
@@ -35,15 +37,19 @@ fn editor() -> std::sync::MutexGuard<'static, Editor> {
 pub fn show(text: &str) -> bool {
     show_mode(text, false)
 }
+
 pub fn show_secret(text: &str) -> bool {
     show_mode(text, true)
 }
+
 fn show_mode(text: &str, secret: bool) -> bool {
     let mut e = editor();
     e.active = true;
     e.generation += 1;
     e.text = text.to_owned();
     e.keys.clear();
+    // Drop events left from before this field opened.
+    let _ = crate::android::take_mirror_events();
     let len = text.chars().count() as i32;
     crate::android::text_mirror(
         true,
@@ -56,6 +62,7 @@ fn show_mode(text: &str, secret: bool) -> bool {
     );
     true
 }
+
 pub fn hide() {
     let mut e = editor();
     if e.active {
@@ -64,6 +71,7 @@ pub fn hide() {
         crate::android::hide_text_mirror();
     }
 }
+
 /// The editor's text now, None while it is hidden.
 pub fn text() -> Option<String> {
     let mut e = editor();
@@ -82,10 +90,13 @@ pub fn text() -> Option<String> {
             E::Key(4 | 111) => e.keys.push(Key::Back),
             E::Key(67) => e.keys.push(Key::Backspace),
             E::Key(_) => {}
+            // Typed text already reaches the game through `inject_text`.
+            E::Type(_) => {}
         }
     }
     Some(e.text.clone())
 }
+
 /// The keys the keyboard sent since the last call, after [`text`].
 pub fn take_keys() -> Vec<Key> {
     std::mem::take(&mut editor().keys)
@@ -117,7 +128,7 @@ pub fn pick_document() -> bool {
         env.call_method(activity, "pickDocument", "()V", &[])
             .map(drop)
     })
-    .is_some()
+        .is_some()
 }
 
 /// StarlingActivity keeps the system bars hidden and the cutout's insets for the game.

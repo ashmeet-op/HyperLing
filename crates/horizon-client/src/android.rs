@@ -855,8 +855,7 @@ pub fn take_mirror_events() -> Vec<MirrorEvent> {
 pub fn queue_typed_text(text: String) {
     if !text.is_empty() {
         log::info!("Horizon: queue_typed_text({text:?})");
-        input::inject_text(text.clone());
-        mirror_event(MirrorEvent::Type(text));
+        input::inject_text(text);
     }
 }
 
@@ -1135,11 +1134,11 @@ mod input {
 
     pub fn inject_mouse_button(button: i32, down: bool) {
         let mb = match button {
-            0 | 1 => MouseButton::Left,
-            2 => MouseButton::Right,
-            3 => MouseButton::Middle,
-            4 => MouseButton::Back,
-            5 => MouseButton::Forward,
+            0 => MouseButton::Left,
+            1 => MouseButton::Right,
+            2 => MouseButton::Middle,
+            3 => MouseButton::Back,
+            4 => MouseButton::Forward,
             other => MouseButton::Other(other as u16),
         };
         let mut mouse = MOUSE.lock().unwrap_or_else(|e| e.into_inner());
@@ -1633,6 +1632,7 @@ pub fn main(
         for (target, aliases) in [
             ("HORIZON_HOME", &["STARLING_HOME", "HYPER_HORIZON_HOME"][..]),
             ("HORIZON_GAME_DIR", &["STARLING_GAME_DIR", "HYPER_HORIZON_GAME_DIR"]),
+            ("HORIZON_MINECRAFT_DIR", &["STARLING_MINECRAFT_DIR", "HYPER_HORIZON_MINECRAFT_DIR"]),
             ("HORIZON_QUICK_PLAY_WORLD", &["STARLING_QUICK_PLAY_WORLD", "HYPER_HORIZON_QUICK_PLAY_WORLD"]),
             ("HORIZON_QUICK_PLAY_SERVER", &["STARLING_QUICK_PLAY_SERVER", "HYPER_HORIZON_QUICK_PLAY_SERVER"]),
             ("HORIZON_AUTOPLAY", &["STARLING_AUTOPLAY", "HYPER_HORIZON_AUTOPLAY"]),

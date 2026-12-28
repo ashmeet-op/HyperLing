@@ -348,6 +348,21 @@ def assets(out, abi=None):
     return folder
 
 
+def annotation_jar():
+    """androidx.annotation (for @Keep), from the Gradle cache. Only on the classpath, never packaged."""
+    gradle = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
+    cache = gradle / "caches" / "modules-2" / "files-2.1" / "androidx.annotation"
+    jars = [
+        jar
+        for name in ("annotation", "annotation-jvm")
+        for jar in cache.glob(f"{name}/*/*/{name}-*.jar")
+        if not jar.name.endswith("-sources.jar")
+    ]
+    if not jars:
+        sys.exit(f"build_apk: no androidx.annotation jar under {cache}: build any AndroidX app with Gradle once")
+    return max(jars, key=lambda jar: [int(n) for n in re.findall(r"\d+", jar.parent.parent.name)])
+
+
 def compile_java(build_tools, android_jar, out):
     """StarlingActivity and LauncherActivity (java/) as classes.dex."""
     classes, dex = out / "classes", out / "dex"
@@ -355,7 +370,8 @@ def compile_java(build_tools, android_jar, out):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
     sources = sorted((HERE / "java").rglob("*.java")) + [out / "generated" / "io/github/juanluci/starling/R.java"]
-    run(java_tool("javac"), "--release", "8", "-nowarn", "-classpath", android_jar, "-d", classes, *sources)
+    classpath = os.pathsep.join((str(android_jar), str(annotation_jar())))
+    run(java_tool("javac"), "--release", "8", "-nowarn", "-classpath", classpath, "-d", classes, *sources)
     # A single archive also avoids cmd.exe's command-line limit on Windows.
     archive = out / "classes.jar"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as jar:
@@ -614,12 +630,14 @@ def main():
         shutil.copyfile(built, out / f"lib{LIBRARY}-symbols.so")
 
     if args.aar:
-        dex = compile_java(build_tools, android_jar, out)
+        assets_dir = assets(out, args.abi)
+        # Creates res/ and the generated R.java that compile_java needs.
+        link_resources(tool(build_tools, "aapt2"), android_jar, out, assets_dir, None, args.abi)
+        compile_java(build_tools, android_jar, out)
         libraries = build_launchers(ndk, out, args.abi)
         libraries.update(build_adrenotools(ndk, out, args.abi))
         libraries[library.name] = library
         libraries.update(rust_dylibs(ndk, built, out))
-        assets_dir = assets(out, args.abi)
         build_aar(build_tools, android_jar, out, assets_dir, libraries, out / "classes.jar", args.abi)
         return
 

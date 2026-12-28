@@ -399,10 +399,18 @@ extern "system" fn Java_com_ashmeet_hyperbackend_game_platform_backend_HyperBack
     codepoint: jni::sys::jchar,
 ) -> jni::sys::jboolean {
     horizon_client::android::info(&format!("Starling: HyperBackend nativeSendRawKeyEvent(key={key}, state={state}, codepoint={codepoint})"));
-    if codepoint != 0 && state != 0 {
-        let ch = char::from_u32(codepoint as u32).unwrap_or('\0');
-        if ch != '\0' {
-            horizon_client::android::queue_typed_text(ch.to_string());
+    if state != 0 {
+        if codepoint != 0 {
+            let ch = char::from_u32(codepoint as u32).unwrap_or('\0');
+            // Control characters (Enter, Backspace) are keys, not typed text.
+            if !ch.is_control() {
+                horizon_client::android::queue_typed_text(ch.to_string());
+            }
+        }
+        match key {
+            257 => horizon_client::android::mirror_action(), // Enter
+            259 => horizon_client::android::mirror_key(67),  // Android KEYCODE_DEL
+            _ => {}
         }
     }
     horizon_client::android::inject_key_event(key, state != 0);

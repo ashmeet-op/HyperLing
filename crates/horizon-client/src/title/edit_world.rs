@@ -71,22 +71,26 @@ impl Title {
     }
 
     pub fn confirm_edit(&mut self) {
-        let Mode::Edit {
-            world,
-            name,
-            focused: true,
-            ..
-        } = &self.mode
-        else {
-            return;
-        };
-        if name.trim().is_empty() {
-            return;
-        }
-        let folder = world.folder.clone();
-        match world_management::rename(&self.saves, &folder, name) {
-            Ok(()) => self.return_to_list(Some(&folder)),
-            Err(error) => self.failed(error),
+        match &mut self.mode {
+            Mode::Edit {
+                world,
+                name,
+                focused: true,
+                ..
+            } => {
+                if name.trim().is_empty() {
+                    return;
+                }
+                let folder = world.folder.clone();
+                match world_management::rename(&self.saves, &folder, name) {
+                    Ok(()) => self.return_to_list(Some(&folder)),
+                    Err(error) => self.failed(error),
+                }
+            }
+            Mode::Multiplayer(screen) => {
+                let _ = screen.confirm();
+            }
+            _ => {}
         }
     }
 

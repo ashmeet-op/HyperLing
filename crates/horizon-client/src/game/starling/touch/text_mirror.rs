@@ -7,7 +7,7 @@
 // The editor exists on Android only; the rest is the game's side of it.
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
-use super::super::{Game, books::BookScreen};
+use super::super::{Game, Screen, books::BookScreen};
 use horizon_client::{
     clipboard::{FieldId, filter_text},
     containers::BlockEntity,
@@ -475,10 +475,26 @@ impl Game<'_> {
                 KeyCode::Enter | KeyCode::NumpadEnter => self.command_block_done(),
                 _ => self.command_block_key_code(key, None, None),
             },
-            Some("anvil") if key == KeyCode::Backspace => self.station_text(None, true),
-            Some("creative") if key == KeyCode::Backspace => self.creative_search_backspace(false),
-            Some("recipe") if key == KeyCode::Backspace => self.recipe_text(None, true),
-            Some("world") if key == KeyCode::Backspace => self.world_options_text(None),
+            Some("anvil") => match key {
+                KeyCode::Backspace => self.station_text(None, true),
+                KeyCode::Enter | KeyCode::NumpadEnter => self.touch.wanted = false,
+                _ => {}
+            },
+            Some("creative") => match key {
+                KeyCode::Backspace => self.creative_search_backspace(false),
+                KeyCode::Enter | KeyCode::NumpadEnter => self.touch.wanted = false,
+                _ => {}
+            },
+            Some("recipe") => match key {
+                KeyCode::Backspace => self.recipe_text(None, true),
+                KeyCode::Enter | KeyCode::NumpadEnter => self.touch.wanted = false,
+                _ => {}
+            },
+            Some("world") => match key {
+                KeyCode::Backspace => self.world_options_text(None),
+                KeyCode::Enter | KeyCode::NumpadEnter => self.touch.wanted = false,
+                _ => {}
+            },
             // As the options take them from a keyboard: Enter keeps Skin Customization's name or
             // leaves a custom button's box, Tab moves the focus on.
             Some("options") => {
@@ -523,7 +539,26 @@ impl Game<'_> {
                     let _ = self.dialog_key(key, None, None);
                 }
             }
-            _ => {}
+            Some("native-field" | _) => match key {
+                KeyCode::Enter | KeyCode::NumpadEnter => {
+                    self.touch.wanted = false;
+                }
+                KeyCode::Backspace => {
+                    if self.screen == Screen::BlockEditor {
+                        self.block_editor_key_code(KeyCode::Backspace, None, None);
+                    } else if self.screen == Screen::DebugOptions {
+                        self.debug_options_backspace();
+                    } else if self.screen == Screen::Social {
+                        self.social_backspace();
+                    } else if self.mod_browser_typing() {
+                        self.mod_browser_text(None, true);
+                    } else {
+                        self.title_edit(None, true);
+                    }
+                }
+                _ => {}
+            },
+            None => {}
         }
     }
 
@@ -564,7 +599,6 @@ impl Game<'_> {
                     anchor,
                     generation,
                 } => self.mirror_edit(&text, cursor, anchor, generation),
-                _ if self.touch.mirror.shown.is_none() => {}
                 crate::android::MirrorEvent::Action => self.mirror_action(),
                 // Back closes the keyboard, not the page under the catalog.
                 crate::android::MirrorEvent::Key(111) if self.catalog_typing() => {

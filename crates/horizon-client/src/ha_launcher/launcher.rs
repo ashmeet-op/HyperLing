@@ -603,6 +603,7 @@ impl ApplicationHandler for Launcher {
         let _ = (events, id);
     }
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        self.poll_injected_events(events);
         crate::ha_launcher::diagnostics::heartbeat("launcher", || serde_json::json!({}));
         self.poll_gui_assets();
         if let Some(result) = self
@@ -778,5 +779,101 @@ impl Launcher {
             }
         }
         Ok(())
+    }
+
+    fn poll_injected_events(&mut self, events: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            let android_events = crate::android::take_mouse_events();
+            if !android_events.is_empty() {
+                let id = WindowId::dummy();
+                for ev in android_events {
+                    match ev {
+                        crate::android::MouseEvent::Moved(x, y) => {
+                            self.cursor = (x, y);
+                            let _ = self.window_event(
+                                events,
+                                id,
+                                WindowEvent::CursorMoved {
+                                    device_id: DeviceId::dummy(),
+                                    position: winit::dpi::PhysicalPosition::new(x, y),
+                                },
+                            );
+                        }
+                        crate::android::MouseEvent::Motion(dx, dy) => {
+                            self.cursor.0 += dx;
+                            self.cursor.1 += dy;
+                            let _ = self.window_event(
+                                events,
+                                id,
+                                WindowEvent::CursorMoved {
+                                    device_id: DeviceId::dummy(),
+                                    position: winit::dpi::PhysicalPosition::new(self.cursor.0, self.cursor.1),
+                                },
+                            );
+                        }
+                        crate::android::MouseEvent::Button(button, down) => {
+                            let _ = self.window_event(
+                                events,
+                                id,
+                                WindowEvent::MouseInput {
+                                    device_id: DeviceId::dummy(),
+                                    state: if down {
+                                        ElementState::Pressed
+                                    } else {
+                                        ElementState::Released
+                                    },
+                                    button,
+                                },
+                            );
+                        }
+                        crate::android::MouseEvent::Wheel(dx, dy) => {
+                            let _ = self.window_event(
+                                events,
+                                id,
+                                WindowEvent::MouseWheel {
+                                    device_id: DeviceId::dummy(),
+                                    delta: winit::event::MouseScrollDelta::LineDelta(dx, dy),
+                                    phase: TouchPhase::Moved,
+                                },
+                            );
+                        }
+                        crate::android::MouseEvent::Key(key, down) => {
+                            if down {
+                                use winit::keyboard::{Key, NamedKey};
+                                match key {
+                                    256 => {
+                                        self.request_back();
+                                    }
+                                    257 => {
+                                        let _ = self.activate(events);
+                                    }
+                                    259 => {
+                                        self.edit_text(crate::ha_launcher::client::osk::Output::Backspace);
+                                    }
+                                    262 => {
+                                        self.navigate_key(&Key::Named(NamedKey::ArrowRight));
+                                    }
+                                    263 => {
+                                        self.navigate_key(&Key::Named(NamedKey::ArrowLeft));
+                                    }
+                                    264 => {
+                                        self.navigate_key(&Key::Named(NamedKey::ArrowDown));
+                                    }
+                                    265 => {
+                                        self.navigate_key(&Key::Named(NamedKey::ArrowUp));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        crate::android::MouseEvent::Text(text) => {
+                            self.edit_text(crate::ha_launcher::client::osk::Output::Text(text));
+                        }
+                    }
+                }
+            }
+        }
+        let _ = events;
     }
 }
